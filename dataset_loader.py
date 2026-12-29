@@ -33,7 +33,10 @@ class Loader4MM(torch.utils.data.Dataset):
 
             load_inter_file = os.path.join(self.env.DATA_PATH, f"{self.env.args.dataset}.inter")
 
-            inter_df = pd.read_csv(load_inter_file, usecols=cols, sep="\t")
+            with open(load_inter_file, 'r', encoding='utf-8') as f_inter:
+                header_line = f_inter.readline()
+            inter_sep = "\t" if "\t" in header_line else ","
+            inter_df = pd.read_csv(load_inter_file, usecols=cols, sep=inter_sep)
 
             train_df = inter_df[inter_df['x_label'] == 0]
             val_df = inter_df[inter_df['x_label'] == 1]
@@ -248,8 +251,15 @@ class Loader4MM(torch.utils.data.Dataset):
         np.random.seed(seed)
         n_modality = len(fea)
         n_item = fea[0].shape[0]
-        # random missing modality index
-        protected_indices = np.random.randint(n_modality, size=n_item)
+        # all non-empty binary missing masks (1 = missing, 0 = present)
+        # Baby/Clothing (2 modalities): [1,0], [0,1], [1,1]
+        # TikTok (3 modalities): all 7 non-empty combinations (1/2/3 missing)
+        all_masks = np.array(
+            [[(code >> m) & 1 for m in range(n_modality)] for code in range(1, 2 ** n_modality)],
+            dtype=np.int64,
+        )
+        item_mask_indices = np.random.randint(len(all_masks), size=n_item)
+        item_missing_masks = all_masks[item_mask_indices]
 
         # 1. first sample item from test set
         test_candidate_data = list(set(self.testItem))
@@ -259,20 +269,30 @@ class Loader4MM(torch.utils.data.Dataset):
         selected_for_test_missing = test_candidate_data[:test_num_missing_entries]
         # "selected_for_test_missing" these sampled items are randomly missing modality feature at inference step.
         self.test_missing_modality_items['items'] = selected_for_test_missing
-        self.test_missing_modality_items['indicator'] = protected_indices[selected_for_test_missing]
+        self.test_missing_modality_items['indicator'] = item_missing_masks[selected_for_test_missing]
 
         # 2. second sample item from train set via sample rate
-
         train_candidate_data = list(set(self.trainItem))
-        # print(len(train_candidate_data))
         train_num_missing_entries = int(len(train_candidate_data) * rate)
         np.random.shuffle(train_candidate_data)
         selected_for_train_missing = train_candidate_data[:train_num_missing_entries]
-        # "selected_for_train_missing" these sampled items are randomly missing modality feature at train step.
         self.train_missing_modality_items['items'] = selected_for_train_missing
-        self.train_missing_modality_items['indicator'] = protected_indices[selected_for_train_missing]
+        self.train_missing_modality_items['indicator'] = item_missing_masks[selected_for_train_missing]
 
-        print('sample items with missing modality successfuly, train dataset include {0} items, test dataset include {1} items'.format(len(selected_for_train_missing), len(selected_for_test_missing)))
+        def _fmt_breakdown(masks):
+            if len(masks) == 0:
+                return '{}'
+            counts = masks.sum(axis=1)
+            return {int(k): int((counts == k).sum()) for k in range(1, n_modality + 1)}
+
+        print(
+            'sample items with missing modality successfuly, train dataset include {0} items {1}, test dataset include {2} items {3}'.format(
+                len(selected_for_train_missing),
+                _fmt_breakdown(self.train_missing_modality_items['indicator']),
+                len(selected_for_test_missing),
+                _fmt_breakdown(self.test_missing_modality_items['indicator']),
+            )
+        )
 
 
     def load_mutimedia_feature(self):
@@ -388,9 +408,7 @@ def PairSample(dataset):
                     continue
                 else:
                     break
-            random_user = np.random.randint(0, dataset.n_user)
-            random_item = np.random.randint(0, dataset.m_item)
-            S.append([user, positem, negitem, random_user, random_item])
+            S.append([user, positem, negitem])
     return np.array(S)
 
 def minibatch(*tensors, batch_size):

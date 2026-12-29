@@ -7,6 +7,7 @@ Multimodal recommender systems (MRS) improve recommendation performance by integ
 ![architecture](./img/framework.png)
 
 ## Updates
+- Update (December 29, 2026): Fixed several implementation bugs and unified the experimental settings: (1) switched model selection and early stopping strictly to the validation set; (2) generalized missing-modality simulation to non-mutually-exclusive binary masks allowing all-modality missing during both training and testing; (3) implemented dynamic modality-mask sampling (`--mask_sample_k 2`), enabled LeakyReLU feature projection by default, unified default hyperparameters (`--batch_size 1024`, tunable `--temp`), and updated the training/evaluation commands for all three datasets.
 - Update (November 24, 2025): Fixed the issue caused by the missing training data file, and added data preprocessing and generation functions based on intermediate files.
 - Update (November 24, 2025): The [TikTok](https://drive.google.com/drive/folders/11wEn5k1Kzusj1GkdAlCcfS3GbBWGzFpX?usp=drive_link) dataset has been released. The dataset is sourced from and made publicly available by the [MILK](https://github.com/HaoyueBai98/MILK) work.
 
@@ -32,30 +33,46 @@ Note that: `--missing_rate` is defined as missing modality rate, modifying it to
 
 ### Full Training Full Test:
 ```
-python main.py --dataset baby --max_info_coeff 1e-3 --min_info_coeff 1e-5 --reg_coeff 1e-3 --penalty_coeff 300  --lr 1e-3  --exp_mode ff
+python main.py --dataset baby --max_info_coeff 1e-3 --min_info_coeff 1e-5 --reg_coeff 1e-3 --penalty_coeff 300 --lr 1e-3 --batch_size 1024 --mask_sample_k 2 --temp 0.4 --early_stop 20 --exp_mode ff
 ```
 
 ### Full Training Missing Test:
 ```
-python main.py --dataset baby --max_info_coeff 1e-3 --min_info_coeff 1e-5 --reg_coeff 1e-3 --penalty_coeff 300  --lr 1e-3 --missing_rate 0.3  --exp_mode fm
+python main.py --dataset baby --max_info_coeff 1e-3 --min_info_coeff 1e-5 --reg_coeff 1e-3 --penalty_coeff 300 --lr 1e-3 --batch_size 1024 --mask_sample_k 2 --temp 0.4 --early_stop 20 --missing_rate 0.3 --exp_mode fm
 ```
 ### Missing Training Missing Test (MTMT): 
 ```
-python main.py --dataset baby --max_info_coeff 1e-3 --min_info_coeff 1e-5 --reg_coeff 1e-3 --penalty_coeff 300  --lr 1e-3 --missing_rate 0.3 --exp_mode mm
+python main.py --dataset baby --max_info_coeff 1e-3 --min_info_coeff 1e-5 --reg_coeff 1e-3 --penalty_coeff 300 --lr 1e-3 --batch_size 1024 --mask_sample_k 2 --temp 0.4 --early_stop 20 --missing_rate 0.3 --exp_mode mm
 ```
 
 ## Training / Test for Missing Modality Setting on Clothing
 
 ### Full Training Full Test:
 ```
-python main.py --dataset clothing --max_info_coeff 1e-2 --min_info_coeff 1e-5 --reg_coeff 1e-2 --penalty_coeff 1  --lr 1e-2  --exp_mode ff
+python main.py --dataset clothing --max_info_coeff 1e-2 --min_info_coeff 1e-6 --reg_coeff 1e-2 --penalty_coeff 1 --lr 3e-3 --batch_size 1024 --mask_sample_k 2 --temp 0.2 --early_stop 30 --exp_mode ff
 ```
 
 ### Full Training Missing Test:
 ```
-python main.py --dataset clothing --max_info_coeff 1e-2 --min_info_coeff 1e-6 --reg_coeff 1e-2 --penalty_coeff 1 --missing_rate 0.3 --lr 1e-2  --exp_mode fm
+python main.py --dataset clothing --max_info_coeff 1e-2 --min_info_coeff 1e-6 --reg_coeff 1e-2 --penalty_coeff 1 --lr 3e-3 --batch_size 1024 --mask_sample_k 2 --temp 0.2 --early_stop 30 --missing_rate 0.3 --exp_mode fm
 ```
 ### Missing Training Missing Test (MTMT): 
 ```
-python main.py --dataset clothing --max_info_coeff 1e-2 --min_info_coeff 1e-6 --reg_coeff 1e-2 --penalty_coeff 1 --missing_rate 0.3 --lr 1e-2  --exp_mode mm
+python main.py --dataset clothing --max_info_coeff 1e-2 --min_info_coeff 1e-6 --reg_coeff 1e-2 --penalty_coeff 1 --lr 1e-2 --batch_size 1024 --mask_sample_k 2 --temp 0.4 --early_stop 20 --missing_rate 0.3 --exp_mode mm
+```
+
+## Training / Test for Missing Modality Setting on TikTok
+
+### Full Training Full Test:
+```
+python main.py --dataset tiktok --max_info_coeff 5e-2 --min_info_coeff 1e-6 --reg_coeff 1e-3 --penalty_coeff 500 --lr 5e-4 --batch_size 1024 --mask_sample_k 2 --temp 0.2 --early_stop 60 --exp_mode ff
+```
+
+### Full Training Missing Test:
+```
+python main.py --dataset tiktok --max_info_coeff 5e-2 --min_info_coeff 1e-6 --reg_coeff 1e-3 --penalty_coeff 500 --lr 5e-4 --batch_size 1024 --mask_sample_k 2 --temp 0.2 --early_stop 60 --missing_rate 0.3 --exp_mode fm
+```
+### Missing Training Missing Test (MTMT): 
+```
+python main.py --dataset tiktok --max_info_coeff 1e-2 --min_info_coeff 1e-6 --reg_coeff 1e-3 --penalty_coeff 500 --lr 1e-3 --batch_size 1024 --mask_sample_k 2 --temp 0.2 --early_stop 40 --missing_rate 0.3 --exp_mode mm
 ```

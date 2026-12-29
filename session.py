@@ -26,7 +26,10 @@ class MILK_session(object):
 
         # self.representation_optimizer = torch.optim.Adam([{'params': filter(lambda p: p.requires_grad, self.model.parameters()), 'lr': self.env.args.lr}])
 
-        self.representation_optimizer = torch.optim.Adam(self.model.parameters(), lr=self.env.args.lr)
+        self.representation_optimizer = torch.optim.Adam(
+            self.model.parameters(),
+            lr=self.env.args.lr,
+        )
 
         self.bpr = criterion.BPR()
         self.align = criterion.MSE()
@@ -118,7 +121,7 @@ class MILK_session(object):
             # self.model.eval()
             if epoch % self.env.args.eva_interval == 0:
                 self.early_stop += self.env.args.eva_interval
-                hr, recall, ndcg, val_time = self.test(mode='test', top_list=eval(self.env.args.topk))
+                hr, recall, ndcg, val_time = self.test(mode='val', top_list=eval(self.env.args.topk))
                 if self.env.args.save:
                     self.save_model(epoch)
                     print('save ckpt')

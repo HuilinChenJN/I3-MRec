@@ -9,7 +9,7 @@ import copy
 # python milk_main.py --dataset baby --reg_coeff 1e-3 --penalty_coeff 700   --lr 1e-3  --exp_mode fm
 
 class MGCN(torch.nn.Module):
-    def __init__(self, edge_index, num_user, num_item, dim_feat, dim_latent):
+    def __init__(self, edge_index, num_user, num_item, dim_feat, dim_latent, feat_act='leaky_relu'):
         super(MGCN, self).__init__()
         self.num_user = num_user
         self.num_item = num_item
@@ -17,12 +17,19 @@ class MGCN(torch.nn.Module):
         self.dim_latent = dim_latent
         self.edge_index = edge_index
         self.n_layers = 3
+        self.feat_act = feat_act
 
         self.MLP = nn.Linear(self.dim_feat, self.dim_latent)
         
     def forward(self, features, user_id_preference):
         
         temp_features = self.MLP(features)
+        if self.feat_act == 'leaky_relu':
+            temp_features = F.leaky_relu(temp_features, negative_slope=0.2)
+        elif self.feat_act == 'relu':
+            temp_features = F.relu(temp_features)
+        elif self.feat_act == 'tanh':
+            temp_features = torch.tanh(temp_features)
         all_emb = torch.cat((user_id_preference, temp_features),dim=0)
         all_emb = F.normalize(all_emb)
    
@@ -58,20 +65,21 @@ class MILK_model(torch.nn.Module):
 
         self.audio_feat = None
 
+        feat_act = getattr(self.env.args, 'feat_act', 'leaky_relu')
         self.ori_image_feat = torch.tensor(dataset.image_feat, dtype=torch.float32).to(self.env.device)
         self.ori_image_feat = torch.nn.functional.normalize(self.ori_image_feat)
-        self.v_gcn = MGCN(self.Graph, self.n_user, self.m_item, self.ori_image_feat.size(1), self.free_emb_dimension)
+        self.v_gcn = MGCN(self.Graph, self.n_user, self.m_item, self.ori_image_feat.size(1), self.free_emb_dimension, feat_act=feat_act)
 
 
         self.ori_text_feat = torch.tensor(dataset.text_feat, dtype=torch.float32).to(self.env.device)
         self.ori_text_feat = torch.nn.functional.normalize(self.ori_text_feat)
-        self.t_gcn = MGCN(self.Graph, self.n_user, self.m_item, self.ori_text_feat.size(1), self.free_emb_dimension)
+        self.t_gcn = MGCN(self.Graph, self.n_user, self.m_item, self.ori_text_feat.size(1), self.free_emb_dimension, feat_act=feat_act)
 
 
         if self.env.args.dataset == 'tiktok':
             self.ori_audio_feat = torch.tensor(dataset.audio_feat, dtype=torch.float32).to(self.env.device)
             self.ori_audio_feat = torch.nn.functional.normalize(self.ori_audio_feat)
-            self.a_gcn = MGCN(self.Graph, self.n_user, self.m_item, self.ori_audio_feat.size(1), self.free_emb_dimension)
+            self.a_gcn = MGCN(self.Graph, self.n_user, self.m_item, self.ori_audio_feat.size(1), self.free_emb_dimension, feat_act=feat_act)
 
 
         self.user_emb = torch.nn.Embedding(
@@ -102,23 +110,25 @@ class MILK_model(torch.nn.Module):
             
             self.miss_test_image_feature = copy.deepcopy(self.ori_image_feat) 
             self.miss_test_text_feature = copy.deepcopy(self.ori_text_feat) 
+            if self.env.args.dataset == 'tiktok':
+                self.miss_test_audio_feature = copy.deepcopy(self.ori_audio_feat)
 
             # init missing modality set for test dataset
             selected_missing_items = np.array(self.test_missing_modality_items['items']) 
             selected_missing_modality_indicator = np.array(self.test_missing_modality_items['indicator'])  
 
-            # set image feature where some items are missing features
-            image_missing_indicator = selected_missing_items[selected_missing_modality_indicator == 0]
-            self.miss_test_image_feature[image_missing_indicator] = 0
+            if len(selected_missing_items) > 0:
+                # set image feature where some items are missing features
+                image_missing_indicator = selected_missing_items[selected_missing_modality_indicator[:, 0] == 1]
+                self.miss_test_image_feature[image_missing_indicator] = 0
 
-            # set text feature where some items are missing features
-            text_missing_indicator = selected_missing_items[selected_missing_modality_indicator == 1]
-            self.miss_test_text_feature[text_missing_indicator] = 0
+                # set text feature where some items are missing features
+                text_missing_indicator = selected_missing_items[selected_missing_modality_indicator[:, 1] == 1]
+                self.miss_test_text_feature[text_missing_indicator] = 0
 
-            if self.env.args.dataset == 'tiktok':
-                self.miss_test_audio_feature = copy.deepcopy(self.ori_audio_feat) 
-                audio_missing_indicator = selected_missing_items[selected_missing_modality_indicator == 2]
-                self.miss_test_audio_feature[audio_missing_indicator] = 0
+                if self.env.args.dataset == 'tiktok':
+                    audio_missing_indicator = selected_missing_items[selected_missing_modality_indicator[:, 2] == 1]
+                    self.miss_test_audio_feature[audio_missing_indicator] = 0
 
 
             # print(self.miss_test_image_feature[selected_missing_items[-1]], self.miss_test_text_feature[selected_missing_items[-1]])
@@ -126,20 +136,22 @@ class MILK_model(torch.nn.Module):
             
             self.miss_train_image_feature = copy.deepcopy(self.ori_image_feat) 
             self.miss_train_text_feature = copy.deepcopy(self.ori_text_feat) 
+            if self.env.args.dataset == 'tiktok':
+                self.miss_train_audio_feature = copy.deepcopy(self.ori_audio_feat)
             # init missing modality set for train dataset
             selected_missing_items = np.array(self.train_missing_modality_items['items'])
             selected_missing_modality_indicator = np.array(self.train_missing_modality_items['indicator'])
-            
-            image_missing_indicator = selected_missing_items[selected_missing_modality_indicator == 0]
-            self.miss_train_image_feature[image_missing_indicator] = 0
 
-            text_missing_indicator = selected_missing_items[selected_missing_modality_indicator == 1]
-            self.miss_train_text_feature[text_missing_indicator] = 0
+            if len(selected_missing_items) > 0:
+                image_missing_indicator = selected_missing_items[selected_missing_modality_indicator[:, 0] == 1]
+                self.miss_train_image_feature[image_missing_indicator] = 0
 
-            if self.env.args.dataset == 'tiktok':
-                self.miss_train_audio_feature = copy.deepcopy(self.ori_audio_feat) 
-                audio_missing_indicator = selected_missing_items[selected_missing_modality_indicator == 2]
-                self.miss_train_audio_feature[audio_missing_indicator] = 0
+                text_missing_indicator = selected_missing_items[selected_missing_modality_indicator[:, 1] == 1]
+                self.miss_train_text_feature[text_missing_indicator] = 0
+
+                if self.env.args.dataset == 'tiktok':
+                    audio_missing_indicator = selected_missing_items[selected_missing_modality_indicator[:, 2] == 1]
+                    self.miss_train_audio_feature[audio_missing_indicator] = 0
 
             # print(self.miss_train_image_feature[selected_missing_items[-1]], self.miss_train_text_feature[selected_missing_items[-1]])
             # exit()
@@ -147,12 +159,9 @@ class MILK_model(torch.nn.Module):
 
 
     def set_missing_modality_via_env(self):
-        # print(self.training)
-
-        if  self.env.args.exp_mode != 'ff':
+        if self.env.args.exp_mode != 'ff':
             if self.training:
-                # train environment
-                if  self.env.args.exp_mode == 'mm':
+                if self.env.args.exp_mode == 'mm':
                     self.image_feat = self.miss_train_image_feature
                     self.text_feat = self.miss_train_text_feature
                     if self.env.args.dataset == 'tiktok':
@@ -164,7 +173,6 @@ class MILK_model(torch.nn.Module):
                     if self.env.args.dataset == 'tiktok':
                         self.audio_feat = self.ori_audio_feat
             else:
-                # test environment
                 self.image_feat = self.miss_test_image_feature
                 self.text_feat = self.miss_test_text_feature
                 if self.env.args.dataset == 'tiktok':
@@ -315,37 +323,41 @@ class MILK_model(torch.nn.Module):
 
         if self.env.args.dataset == 'tiktok':
             modality_mask = [[1, 1, 1], [1, 0, 0],[1, 1, 0],[1, 0, 1], [0, 1, 0],[0, 1, 1], [0, 0, 1]]
-            mask_item_embs = []
-            for mask_indication in modality_mask:
-
-                mask_fusion_emb = (mask_indication[0] * v_item_detach_emb + mask_indication[1] * t_item_detach_emb + mask_indication[2] * a_item_detach_emb) / 3
-
-                mask_item_emb = self.fusion_linear(mask_fusion_emb)
-                mask_item_embs.append(mask_item_emb[batch_pos_items])
-
-            mask_item_embs = torch.stack(mask_item_embs, dim=0)
-            # print(mask_item_embs.shape)
         else:
-            modality_mask = [[1,1], [1, 0], [0, 1]]
+            modality_mask = [[1, 1], [1, 0], [0, 1]]
 
-            mask_item_embs = []
-            for mask_indication in modality_mask:
+        n_full = len(modality_mask)
+        sample_k = getattr(self.env.args, 'mask_sample_k', 0)
+        if sample_k >= 2 and sample_k < n_full:
+            sampled_idx = torch.randperm(n_full)[:sample_k].tolist()
+            active_masks = [modality_mask[idx] for idx in sampled_idx]
+            pair_scale = (n_full * (n_full - 1)) / float(sample_k * (sample_k - 1))
+        else:
+            active_masks = modality_mask
+            pair_scale = 1.0
 
+        mask_item_embs = []
+        if self.env.args.dataset == 'tiktok':
+            for mask_indication in active_masks:
+                mask_fusion_emb = (mask_indication[0] * v_item_detach_emb + mask_indication[1] * t_item_detach_emb + mask_indication[2] * a_item_detach_emb) / 3
+                mask_item_emb = self.fusion_linear(mask_fusion_emb)
+                mask_item_embs.append(mask_item_emb[batch_pos_items])
+        else:
+            for mask_indication in active_masks:
                 mask_fusion_emb = (mask_indication[0] * v_item_detach_emb + mask_indication[1] * t_item_detach_emb) / 2
-
                 mask_item_emb = self.fusion_linear(mask_fusion_emb)
                 mask_item_embs.append(mask_item_emb[batch_pos_items])
 
-            mask_item_embs = torch.stack(mask_item_embs, dim=0)
-            
-
+        mask_item_embs = torch.stack(mask_item_embs, dim=0)
 
         # 互信息的最大化项
-        for i in range(len(modality_mask)):
-            for j in range(len(modality_mask)):
+        temp = getattr(self.env.args, 'temp', 0.4)
+        for i in range(len(active_masks)):
+            for j in range(len(active_masks)):
                 if i != j:
-                    max_mutual_loss += self.InfoNCE(mask_item_embs[i], mask_item_embs[j])
+                    max_mutual_loss += self.InfoNCE(mask_item_embs[i], mask_item_embs[j], temperature=temp)
 
+        max_mutual_loss = max_mutual_loss * pair_scale
         max_mutual_loss += max_mutual_loss / 6
 
         # 互信息的最小化项
@@ -382,8 +394,7 @@ class MILK_model(torch.nn.Module):
 
         pos_scores = torch.sum(torch.mul(user_emb, pos_items), dim=1)
         neg_scores = torch.sum(torch.mul(user_emb, neg_items), dim=1)
-
-        bpr_loss = -torch.mean(torch.log(torch.sigmoid(pos_scores - neg_scores)))
+        bpr_loss = torch.mean(torch.nn.functional.softplus(neg_scores - pos_scores))
 
         return bpr_loss, max_mutual_loss, min_mutual_loss
 

@@ -28,7 +28,7 @@ def parse_args():
     parser.add_argument('--epoch', type=int, default=200)
     parser.add_argument('--eva_interval', type=int, default=10)
     parser.add_argument('--neg_num', type=int, default=1)
-    parser.add_argument('--batch_size', type=int, default=2048)
+    parser.add_argument('--batch_size', type=int, default=1024)
     parser.add_argument('--early_stop', type=int, default=20)
     parser.add_argument('--topk', type=str, default='[10, 20, 30, 40, 50]')
     parser.add_argument('--dataset', type=str, default='clothing')
@@ -42,6 +42,9 @@ def parse_args():
     parser.add_argument('--min_info_coeff', type=float, default=0.05) # b 0.1   c 0.05
 
     parser.add_argument('--missing_rate', type=float, default=0.3)
+    parser.add_argument('--mask_sample_k', type=int, default=2)
+    parser.add_argument('--temp', type=float, default=0.4)
+    parser.add_argument('--feat_act', type=str, default='leaky_relu')
 
     parser.add_argument('--alpha', type=float, default=0.1)
     # ----------------------- logger

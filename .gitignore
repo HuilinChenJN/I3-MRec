@@ -1,0 +1,17 @@
+Data/
+Result/
+exp_report/
+saved/
+log/
+tensorboard/
+__pycache__/
+*.py[cod]
+.DS_Store
+*.log
+*.pth
+model copy*.py
+para_code.sh
+run.sh
+run_lightgcn_tiktok.py
+run_baselines_mm.py
+run_modicf_baseline.py
